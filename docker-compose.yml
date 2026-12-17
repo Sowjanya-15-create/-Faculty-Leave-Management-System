@@ -1,0 +1,61 @@
+version: '3.8'
+
+services:
+  # MySQL 8.0 Cloud-Compatible Database Container
+  db:
+    image: mysql:8.0
+    container_name: faculty_leave_db
+    restart: always
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: faculty_leave_db
+      MYSQL_USER: college_admin
+      MYSQL_PASSWORD: college_secret
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./database/schema.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-proot"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Python Flask REST API Backend
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: faculty_leave_backend
+    restart: always
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      FLASK_ENV: production
+      DATABASE_URL: mysql+pymysql://college_admin:college_secret@db:3306/faculty_leave_db
+      SECRET_KEY: college-faculty-leave-system-super-secret-key-2026
+      JWT_SECRET_KEY: jwt-faculty-leave-secure-token-key-2026-prod
+      STORAGE_PROVIDER: local
+      PORT: 5000
+    ports:
+      - "5000:5000"
+    volumes:
+      - backend_uploads:/app/uploads
+
+  # React.js Frontend with Nginx Web Server
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: faculty_leave_frontend
+    restart: always
+    depends_on:
+      - backend
+    ports:
+      - "3000:80"
+
+volumes:
+  mysql_data:
+  backend_uploads:
